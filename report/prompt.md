@@ -168,4 +168,4 @@ void switch_to(struct context *from, struct context *to);
 2. `get_pte()` 两段相似代码与 Sv32/Sv39/Sv48 的关系；
 3. `get_pte()` 查找与分配是否应拆开。
 
-答案见报告“扩展练习”一节。
+答案在报告“扩展练习”的一节里面。
