@@ -119,11 +119,25 @@ print/x current->tf->epc
 
 ## 五、测试与验证
 
+![make grade 130/130](images/01_make_grade.png)
+
 ```
 Total Score: 130/130
 ```
 
 通过项包括：PMM、Process Create、Syscall、Process Control、badsegment、divzero、softint、faultread、faultreadkernel、hello、testbss、pgdir、yield、badarg、exit、spin、forktest。
+
+![COW 测试](images/02_cow_test.png)
+
+```
+child cow_global=200
+parent cow_global=100
+cow pass.
+```
+
+![GDB 调试 ecall](images/03_gdb_ecall.png)
+
+GDB 命中 `syscall`：`cause=0x8`、`epc=0x8000a6`、`a0=0x2`（SYS_fork），调用栈为 `syscall → exception_handler → trap_dispatch → trap → __alltraps`。
 
 ## 六、实验总结
 
