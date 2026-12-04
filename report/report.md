@@ -146,3 +146,159 @@ GDB 命中 `syscall`：`cause=0x8`、`epc=0x8000a6`、`a0=0x2`（SYS_fork），�
 3. `load_icode` 的页内偏移和 BSS 段是最容易出错的细节；
 4. COW 的核心是“只读共享 + 写缺页复制”，引用计数决定是否需要复制；
 5. 时钟中断设置 `need_resched` 才能让用户死循环被抢占，kill 才能生效。
+
+---
+
+## 附录：分支任务调试报告（GDB 调试系统调用与返回）
+
+### 1. 调试目标
+
+用双重 GDB 观察：
+
+1. 用户程序执行 `ecall` 时，QEMU 如何在 TCG 翻译阶段处理这条指令；
+2. 内核如何建立 trapframe、分发系统调用；
+3. `sret` 返回用户态时，QEMU 如何生成返回代码。
+
+### 2. 双重 GDB 分工
+
+| 终端 | 调试器 | 对象 |
+|------|--------|------|
+| 1 | QEMU | 被调试的模拟器进程 |
+| 2 | `riscv64-unknown-elf-gdb` | ucore 内核 + 用户程序 |
+| 3 | 宿主机 `gdb`（x86-64） | QEMU 源码 |
+
+### 3. 用户程序符号加载
+
+`make gdb` 只加载 `bin/kernel` 的符号，用户程序符号需要手动加载：
+
+```gdb
+add-symbol-file obj/__user_exit.out 0x800020
+```
+
+`0x800020` 来自 `tools/user.ld` 的 `.text` 起始地址。
+
+### 4. 停在用户 ecall 前
+
+在 `obj/__user_exit.out` 中，`user/libs/syscall.c` 的 `ecall` 位于 `0x800104`：
+
+```gdb
+break *0x800104
+continue
+x/5i $pc
+```
+
+输出：
+
+```
+Breakpoint 1, syscall (num=30) at user/libs/syscall.c:19
+19    asm volatile (
+=> 0x8000f8 <syscall+32>: ld a0,8(sp)
+   0x8000fa <syscall+34>: ld a1,40(sp)
+   ...
+```
+
+继续单步到 `ecall` 后，QEMU 侧断在 `trans_ecall`。
+
+### 5. QEMU 处理 ecall
+
+宿主机 GDB 断点：
+
+```gdb
+break trans_ecall
+break trans_sret
+continue
+```
+
+命中 `trans_ecall`：
+
+```
+=== QEMU trans_ecall ===
+#0 trans_ecall (ctx=..., a=...)
+   at target/riscv/insn_trans/trans_privileged.inc.c:24
+#1 decode_insn32 (ctx=..., insn=115) at target/riscv/decode_insn32.inc.c:1614
+#2 decode_opc (...) at target/riscv/translate.c:746
+#3 riscv_tr_translate_insn (...) at target/riscv/translate.c:800
+#4 translator_loop (...) at accel/tcg/translator.c:95
+```
+
+源码：
+
+```c
+static bool trans_ecall(DisasContext *ctx, arg_ecall *a)
+{
+    /* always generates U-level ECALL, fixed in do_interrupt handler */
+    generate_exception(ctx, RISCV_EXCP_U_ECALL);
+    exit_tb(ctx); /* no chaining */
+    ctx->base.is_jmp = DISAS_NORETURN;
+    return true;
+}
+```
+
+说明：
+
+- QEMU 在**翻译阶段**识别 `ecall`（insn=115）；
+- 把 `ecall` 翻译为 `generate_exception(RISCV_EXCP_U_ECALL)`；
+- `exit_tb` 结束当前 translation block，保证异常不会和后续指令链接；
+- 真正的特权级切换在 `riscv_cpu_do_interrupt` 中完成：保存 `sepc/scause/sstatus`、跳到 `stvec`。
+
+### 6. QEMU 处理 sret
+
+命中 `trans_sret`：
+
+```
+=== QEMU trans_sret ===
+#0 trans_sret (ctx=..., a=...)
+   at target/riscv/insn_trans/trans_privileged.inc.c:46
+#1 decode_insn32 (ctx=..., insn=270532723) at target/riscv/decode_insn32.inc.c:1638
+#2 decode_opc (...) at target/riscv/translate.c:746
+#3 riscv_tr_translate_insn (...) at target/riscv/translate.c:800
+#4 translator_loop (...) at accel/tcg/translator.c:95
+```
+
+源码：
+
+```c
+static bool trans_sret(DisasContext *ctx, arg_sret *a)
+{
+#ifndef CONFIG_USER_ONLY
+    tcg_gen_movi_tl(cpu_pc, ctx->base.pc_next);
+    if (has_ext(ctx, RVS)) {
+        gen_helper_sret(cpu_pc, cpu_env, cpu_pc);
+        exit_tb(ctx);
+    }
+#endif
+}
+```
+
+说明：
+
+- `tcg_gen_movi_tl(cpu_pc, pc_next)` 先把 pc 设为下一条指令；
+- `gen_helper_sret` 调用 `op_helper.c` 的 `helper_sret`；
+- `helper_sret` 恢复 `pc=sepc`、特权级由 `sstatus.SPP` 决定，并更新 `SIE/SPIE`；
+- `exit_tb` 结束当前 TB，保证返回后重新取指。
+
+### 7. TCG 指令翻译
+
+QEMU 不是逐条解释 guest 指令，而是以 **translation block（TB）** 为单位：
+
+1. 取一段 guest 指令；
+2. 翻译成 TCG 中间表示（IR）；
+3. 生成 host（x86）代码；
+4. 执行生成的代码。
+
+`ecall`/`sret` 这类会改变控制流的指令，在翻译阶段就被识别为 `generate_exception` / `gen_helper_sret`，并强制结束当前 TB。这与 lab2 双重 GDB 观察“虚拟地址翻译”是同一思路：**都在观察 QEMU 用软件模拟硬件行为**。
+
+### 8. 调试中遇到的问题
+
+1. `No source file named user/libs/syscall.c`：`make gdb` 只加载内核符号，需要 `add-symbol-file obj/__user_exit.out 0x800020`；
+2. `Ignoring packet error`：加 `set remotetimeout unlimited`；
+3. `tf=<optimized out>`：内核 `-O2` 优化，部分参数不可见，但 `current->tf` 仍可读；
+4. `-s: Failed to find an available port: Address already in use`：上一次 QEMU 未退出，先 `pkill -f qemu-system-riscv64`；
+5. 直接 `si` 一次没到 `ecall`：一条 C 语句对应多条汇编，需要继续单步或直接 `break *0x800104`。
+
+### 9. 大模型在调试中的作用
+
+1. 解释 `make gdb` 为什么没有用户程序符号，给出 `add-symbol-file` 方案；
+2. 在 QEMU 源码中定位 `trans_ecall`、`trans_sret`、`helper_sret` 和 `translator_loop`；
+3. 解释 TCG 翻译流程与 lab2 地址翻译调试的共性；
+4. 分析端口占用、断点不触发、优化变量不可见等问题的原因。
