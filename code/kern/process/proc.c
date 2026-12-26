@@ -796,20 +796,14 @@ user_main(void *arg)
     return 0;
 }
 
-// lab6 2513871：优先级为 0 时按最低有效权重 1 处理；SJF/HRRN 扩展
-// 调度器把该字段解释为“预计运行时间”，并可通过 update 回调重排。
+// For lab6, set the process's priority (bigger value will get more CPU time)
 void lab6_set_priority(uint32_t priority)
 {
     cprintf("set priority to %d\n", priority);
-    if (current == NULL)
-    {
-        return;
-    }
-    current->lab6_priority = (priority == 0) ? 1 : priority;
-    // 动态改权重时从当前虚拟时间重新计账，避免旧权重下积累的历史
-    // stride/vruntime 压过新优先级；扩展基准也借此先独占创建子任务。
-    current->lab6_stride = 0;
-    sched_update_proc(current);
+    if (priority == 0)
+        current->lab6_priority = 1;
+    else
+        current->lab6_priority = priority;
 }
 
 void lab6_set_next_priority(uint32_t priority)

@@ -52,7 +52,7 @@ stride_enqueue(struct run_queue *rq, struct proc_struct *proc)
     {
         rq->max_time_slice = MAX_TIME_SLICE;
     }
-    if (proc->time_slice <= 0)
+    if (proc->time_slice <= 0 || proc->time_slice > rq->max_time_slice)
     {
         proc->time_slice = rq->max_time_slice;
     }
@@ -93,7 +93,8 @@ stride_pick_next(struct run_queue *rq)
         proc->lab6_priority = 1;
     }
     uint32_t pass = BIG_STRIDE / proc->lab6_priority;
-    proc->lab6_stride += pass;
+    /* Keep progress even when priority exceeds BIG_STRIDE. */
+    proc->lab6_stride += (pass == 0) ? 1U : pass;
     return proc;
 }
 

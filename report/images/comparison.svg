@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="440" viewBox="0 0 1080 440"><rect width="1080" height="440" fill="#f6f8fc"/><g font-family="Microsoft YaHei, sans-serif" fill="#17314c">
+<text x="25" y="38" font-size="23">同权重下的响应与周转时间</text>
+<text x="25" y="66" font-size="15">场景 A   /   每项取 3 轮共 12 个任务的均值   /   单位 ms</text>
+<text x="147" y="106" font-size="17">平均响应</text>
+<text x="25" y="146" font-size="16">RR</text>
+<rect x="147" y="130" width="47.25" height="20" rx="3" fill="#087c79"/>
+<text x="202.25" y="146" font-size="15">75.0</text>
+<text x="612" y="106" font-size="17">平均周转</text>
+<rect x="612" y="130" width="313.95" height="20" rx="3" fill="#3466ac"/>
+<text x="933.95" y="146" font-size="15">498.3</text>
+<text x="25" y="187" font-size="16">FIFO</text>
+<rect x="147" y="171" width="189.0" height="20" rx="3" fill="#087c79"/>
+<text x="344.0" y="187" font-size="15">300.0</text>
+<rect x="612" y="171" width="287.7" height="20" rx="3" fill="#3466ac"/>
+<text x="907.7" y="187" font-size="15">456.7</text>
+<text x="25" y="228" font-size="16">SJF</text>
+<rect x="147" y="212" width="111.3" height="20" rx="3" fill="#087c79"/>
+<text x="266.3" y="228" font-size="15">176.7</text>
+<rect x="612" y="212" width="211.575" height="20" rx="3" fill="#3466ac"/>
+<text x="831.575" y="228" font-size="15">335.8</text>
+<text x="25" y="269" font-size="16">Stride</text>
+<rect x="147" y="253" width="47.25" height="20" rx="3" fill="#087c79"/>
+<text x="202.25" y="269" font-size="15">75.0</text>
+<rect x="612" y="253" width="313.425" height="20" rx="3" fill="#3466ac"/>
+<text x="933.425" y="269" font-size="15">497.5</text>
+<text x="25" y="310" font-size="16">优先级 RR</text>
+<rect x="147" y="294" width="47.25" height="20" rx="3" fill="#087c79"/>
+<text x="202.25" y="310" font-size="15">75.0</text>
+<rect x="612" y="294" width="320.77500000000003" height="20" rx="3" fill="#3466ac"/>
+<text x="940.7750000000001" y="310" font-size="15">509.2</text>
+<text x="25" y="351" font-size="16">HRRN</text>
+<rect x="147" y="335" width="137.025" height="20" rx="3" fill="#087c79"/>
+<text x="292.025" y="351" font-size="15">217.5</text>
+<rect x="612" y="335" width="235.2" height="20" rx="3" fill="#3466ac"/>
+<text x="855.2" y="351" font-size="15">373.3</text>
+<text x="25" y="392" font-size="16">简化 CFS</text>
+<rect x="147" y="376" width="47.25" height="20" rx="3" fill="#087c79"/>
+<text x="202.25" y="392" font-size="15">75.0</text>
+<rect x="612" y="376" width="316.575" height="20" rx="3" fill="#3466ac"/>
+<text x="936.575" y="392" font-size="15">502.5</text>
+</g></svg>

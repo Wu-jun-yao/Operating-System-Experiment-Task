@@ -1,0 +1,59 @@
+
+OpenSBI v0.4 (Jul  2 2019 11:53:53)
+   ____                    _____ ____ _____
+  / __ \                  / ____|  _ \_   _|
+ | |  | |_ __   ___ _ __ | (___ | |_) || |
+ | |  | | '_ \ / _ \ '_ \ \___ \|  _ < | |
+ | |__| | |_) |  __/ | | |____) | |_) || |_
+  \____/| .__/ \___|_| |_|_____/|____/_____|
+        | |
+        |_|
+
+Platform Name          : QEMU Virt Machine
+Platform HART Features : RV64ACDFIMSU
+Platform Max HARTs     : 8
+Current Hart           : 0
+Firmware Base          : 0x80000000
+Firmware Size          : 112 KB
+Runtime SBI Version    : 0.1
+
+PMP0: 0x0000000080000000-0x000000008001ffff (A)
+PMP1: 0x0000000000000000-0xffffffffffffffff (A,R,W,X)
+(THU.CST) os is loading ...
+
+Special kernel symbols:
+  entry  0xc020004a (virtual)
+  etext  0xc0205bc2 (virtual)
+  edata  0xc02d2150 (virtual)
+  end    0xc02d6640 (virtual)
+Kernel executable memory footprint: 858KB
+DTB Init
+HartID: 0
+DTB Address: 0x82200000
+Physical Memory from DTB:
+  Base: 0x0000000080000000
+  Size: 0x0000000008000000 (128 MB)
+  End:  0x0000000087ffffff
+DTB init completed
+memory management: default_pmm_manager
+physical memory map:
+  memory: 0x0000000080000000, [0x0000000080000000, 0x0000000087ffffff].
+check_alloc_page() succeeded!
+check_pgdir() succeeded!
+check_boot_pgdir() succeeded!
+use SLOB allocator
+kmalloc_init() succeeded!
+check_vma_struct() succeeded!
+check_vmm() succeeded.
+sched class: cfs_scheduler
+++ setup timer interrupts
+kernel_execve: pid = 2, name = "schedbench".
+schedbench begin case=3 sched=7 calibration_ms=250 units=8
+BENCH case=3 job=1 prio=8 burst=2 arrival=0 response=50 turnaround=110 wait_est=50
+BENCH case=3 job=3 prio=8 burst=4 arrival=120 response=50 turnaround=220 wait_est=95
+BENCH case=3 job=2 prio=2 burst=6 arrival=120 response=0 turnaround=470 wait_est=282
+BENCH case=3 job=0 prio=2 burst=8 arrival=0 response=0 turnaround=650 wait_est=400
+schedbench finished total=660
+all user-mode processes have quit.
+kernel panic at kern/process/proc.c:783:
+    init check memory pass.

@@ -1,11 +1,17 @@
 #include <ulib.h>
-#include <string.h>
+#include <stdio.h>
 
-// Four finite CPU jobs. Fork order is 0..3; priority and estimated burst are
-// intentionally different so FIFO, SJF, priority RR and HRRN choose different
-// first jobs while RR/Stride/CFS can be compared by runtime progress.
-#define JOBS 4
+// Challenge 1. Compile the user program and kernel with the same LAB6_SCHED.
+#ifndef LAB6_SCHED
+#define LAB6_SCHED 4
+#endif
+#ifndef BENCH_CASE
+#define BENCH_CASE 1
+#endif
 #define WORK_PER_UNIT 8000000U
+#define CAL_UNITS 8U
+#define TICK_MS 10U
+#define JOBS 4
 
 struct job_desc {
     unsigned int priority;
@@ -13,44 +19,19 @@ struct job_desc {
 };
 
 static const struct job_desc jobs[JOBS] = {
-    {6, 6}, // pid order: first forked
-    {8, 8}, // highest priority/weight, longest job
-    {2, 2}, // shortest job
-    {4, 4},
+#if BENCH_CASE == 1
+    {1, 6}, {1, 8}, {1, 2}, {1, 4}, // Same weight, unequal work.
+#elif BENCH_CASE == 2
+    {6, 5}, {8, 5}, {2, 5}, {4, 5}, // Equal work, unequal weights.
+#elif BENCH_CASE == 3
+    {2, 8}, {8, 2}, {2, 6}, {8, 4}, // Release jobs 2 and 3 after job 1.
+#else
+#error "BENCH_CASE must be 1, 2 or 3"
+#endif
 };
 
-static unsigned int epoch;
+static unsigned int epoch, calibration_ms;
 static int pids[JOBS];
-
-static char *append_text(char *p, const char *s)
-{
-    while (*s)
-    {
-        *p++ = *s++;
-    }
-    return p;
-}
-
-static char *append_uint(char *p, unsigned int value)
-{
-    char tmp[12];
-    int n = 0;
-    if (value == 0)
-    {
-        *p++ = '0';
-        return p;
-    }
-    while (value > 0)
-    {
-        tmp[n++] = (char)('0' + value % 10);
-        value /= 10;
-    }
-    while (n > 0)
-    {
-        *p++ = tmp[--n];
-    }
-    return p;
-}
 
 static void spin_work(unsigned int units)
 {
@@ -63,86 +44,100 @@ static void spin_work(unsigned int units)
     (void)x;
 }
 
-static void worker(int idx)
+static unsigned int service_ms(int idx)
 {
-    unsigned int burst = jobs[idx].burst;
+    return (calibration_ms * jobs[idx].burst + CAL_UNITS / 2) / CAL_UNITS;
+}
+
+static unsigned int scheduling_hint(int idx)
+{
+#if LAB6_SCHED == 3 || LAB6_SCHED == 6
+    // SJF and HRRN interpret the field as estimated CPU service in ticks.
+    unsigned int ticks = (service_ms(idx) + TICK_MS / 2) / TICK_MS;
+    return ticks ? ticks : 1;
+#else
+    return jobs[idx].priority;
+#endif
+}
+
+static void worker(int idx, unsigned int arrival)
+{
     unsigned int begin = gettime_msec();
-    char line[128], *p;
-
-    p = append_text(line, "bench start pid=");
-    p = append_uint(p, (unsigned int)getpid());
-    p = append_text(p, " job=");
-    p = append_uint(p, (unsigned int)idx);
-    p = append_text(p, " prio=");
-    p = append_uint(p, jobs[idx].priority);
-    p = append_text(p, " burst=");
-    p = append_uint(p, burst);
-    p = append_text(p, " at=");
-    p = append_uint(p, begin - epoch);
-    *p = 0;
+    spin_work(jobs[idx].burst);
+    unsigned int turnaround = gettime_msec() - arrival;
+    unsigned int response = begin - arrival;
+    // No per-process CPU clock is exposed. Estimate from the solo run and
+    // clamp to the initial queue delay, which is already observed.
+    unsigned int elapsed = turnaround - response;
+    unsigned int service = service_ms(idx);
+    unsigned int wait_est = response + (elapsed > service ? elapsed - service : 0);
+    char line[128];
+    snprintf(line, sizeof(line),
+             "BENCH case=%d job=%d prio=%u burst=%u arrival=%u response=%u turnaround=%u wait_est=%u",
+             BENCH_CASE, idx, jobs[idx].priority, jobs[idx].burst,
+             arrival - epoch, response, turnaround, wait_est);
     lab6_putline(line);
+    exit(0);
+}
 
-    spin_work(burst);
-    unsigned int end = gettime_msec();
-
-    p = append_text(line, "bench done  pid=");
-    p = append_uint(p, (unsigned int)getpid());
-    p = append_text(p, " job=");
-    p = append_uint(p, (unsigned int)idx);
-    p = append_text(p, " prio=");
-    p = append_uint(p, jobs[idx].priority);
-    p = append_text(p, " burst=");
-    p = append_uint(p, burst);
-    p = append_text(p, " turnaround=");
-    p = append_uint(p, end - epoch);
-    *p = 0;
-    lab6_putline(line);
-    exit((int)burst);
+static void reap(int idx)
+{
+    int code = -1;
+    if (waitpid(pids[idx], &code) != 0 || code != 0)
+    {
+        panic("schedbench wait failed at job %d\n", idx);
+    }
+    pids[idx] = 0;
 }
 
 int main(void)
 {
-    memset(pids, 0, sizeof(pids));
-    epoch = gettime_msec();
-
-    char line[128], *p = append_text(line, "schedbench begin epoch=");
-    p = append_uint(p, epoch);
-    p = append_text(p, " jiffies=");
-    p = append_uint(p, epoch / 10);
-    *p = 0;
+    char line[128];
+    unsigned int start = gettime_msec();
+    spin_work(CAL_UNITS);
+    calibration_ms = gettime_msec() - start;
+    assert(calibration_ms != 0);
+    snprintf(line, sizeof(line),
+             "schedbench begin case=%d sched=%d calibration_ms=%u units=%u",
+             BENCH_CASE, LAB6_SCHED, calibration_ms, CAL_UNITS);
     lab6_putline(line);
-
-    // Keep the parent out of the ready set while all jobs are being forked;
-    // each child receives its own estimator/weight explicitly.
-    lab6_setpriority(0xffffffffU);
+    epoch = gettime_msec();
     for (int i = 0; i < JOBS; i++)
     {
-        lab6_set_next_priority(jobs[i].priority);
+#if BENCH_CASE == 3
+        if (i == 2)
+        {
+            reap(1);
+        }
+#endif
+        lab6_set_next_priority(scheduling_hint(i));
+        // Timestamp just before fork. The resolution is one 10 ms tick.
+        unsigned int arrival = gettime_msec();
         pids[i] = fork();
         if (pids[i] == 0)
         {
-            worker(i);
+            worker(i, arrival);
         }
         if (pids[i] < 0)
         {
             for (int j = 0; j < i; j++)
             {
-                kill(pids[j]);
+                if (pids[j] > 0)
+                {
+                    kill(pids[j]);
+                }
             }
             panic("schedbench fork failed at job %d\n", i);
         }
     }
-    lab6_setpriority(1);
-
     for (int i = 0; i < JOBS; i++)
     {
-        int code = 0;
-        waitpid(pids[i], &code);
+        if (pids[i] > 0)
+        {
+            reap(i);
+        }
     }
-    unsigned int finish = gettime_msec();
-    p = append_text(line, "schedbench finished total=");
-    p = append_uint(p, finish - epoch);
-    *p = 0;
+    snprintf(line, sizeof(line), "schedbench finished total=%u", gettime_msec() - epoch);
     lab6_putline(line);
     return 0;
 }

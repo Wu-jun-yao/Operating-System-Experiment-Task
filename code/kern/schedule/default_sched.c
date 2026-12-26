@@ -27,7 +27,7 @@ RR_enqueue(struct run_queue *rq, struct proc_struct *proc)
     {
         rq->max_time_slice = MAX_TIME_SLICE;
     }
-    if (proc->time_slice <= 0)
+    if (proc->time_slice <= 0 || proc->time_slice > rq->max_time_slice)
     {
         proc->time_slice = rq->max_time_slice;
     }

@@ -23,12 +23,8 @@ static void print_ticks()
 {
     cprintf("%d ticks\n", TICK_NUM);
 #ifdef DEBUG_GRADE
-    // priority.c 需要运行约 2000ms；首个 100-tick（约 1s）不能提前结束测试。
-    if (ticks >= 3 * TICK_NUM)
-    {
-        cprintf("End of Test.\n");
-        panic("EOT: kernel seems ok.");
-    }
+    cprintf("End of Test.\n");
+    panic("EOT: kernel seems ok.");
 #endif
 }
 
@@ -121,7 +117,8 @@ interrupt_handler(struct trapframe *tf)
             sched_class_proc_tick(current);
         }
 #ifdef DEBUG_GRADE
-        if (ticks % TICK_NUM == 0)
+        // priority runs for 2 s. Allow it to finish before the grading stop.
+        if (ticks >= 3 * TICK_NUM)
         {
             print_ticks();
         }

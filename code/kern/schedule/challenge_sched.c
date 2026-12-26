@@ -3,6 +3,7 @@
 #include <proc.h>
 #include <assert.h>
 #include <default_sched.h>
+#include <clock.h>
 
 /*
  * Challenge 1: FIFO, SJF, priority-aware RR, and HRRN.
@@ -10,7 +11,7 @@
  *
  * FIFO/SJF/HRRN are intentionally non-preemptive: their time slice is set to
  * a very large value and proc_tick does not request rescheduling.  SJF and
- * HRRN use lab6_priority as a user-supplied estimated burst length (>= 1);
+ * HRRN use lab6_priority as a user-supplied estimated burst in ticks (>= 1);
  * smaller values mean shorter expected jobs.  For Stride/CFS the same field
  * is a positive CPU weight.
  */
@@ -269,7 +270,7 @@ static void hrrn_enqueue(struct run_queue *rq, struct proc_struct *proc)
     {
         proc->lab6_priority = 1;
     }
-    proc->lab6_stride = 0; /* accumulated waiting rounds */
+    proc->lab6_stride = (uint32_t)ticks; /* time of entry into the ready queue */
     list_enqueue_init(rq, proc, LAB6_INFINITE_SLICE);
 }
 
@@ -289,6 +290,7 @@ static struct proc_struct *hrrn_pick_next(struct run_queue *rq)
     {
         return NULL;
     }
+    const uint32_t now = (uint32_t)ticks;
     struct proc_struct *best = NULL;
     list_entry_t *le = &(rq->run_list);
     while ((le = list_next(le)) != &(rq->run_list))
@@ -300,20 +302,16 @@ static struct proc_struct *hrrn_pick_next(struct run_queue *rq)
             continue;
         }
         uint64_t pb = hrrn_burst(p), bb = hrrn_burst(best);
-        uint64_t left = ((uint64_t)p->lab6_stride + pb) * bb;
-        uint64_t right = ((uint64_t)best->lab6_stride + bb) * pb;
+        /* Compare 1 + wait/burst without the common 1.  Unsigned
+         * subtraction permits wrap for waits shorter than 2^32 ticks.
+         * Each product of two 32-bit values fits in uint64_t. */
+        uint32_t wait_p = now - p->lab6_stride;
+        uint32_t wait_best = now - best->lab6_stride;
+        uint64_t left = wait_p * bb;
+        uint64_t right = wait_best * pb;
         if (left > right)
         {
             best = p;
-        }
-    }
-    le = &(rq->run_list);
-    while ((le = list_next(le)) != &(rq->run_list))
-    {
-        struct proc_struct *p = le2proc(le, run_link);
-        if (p->lab6_stride < 0x7fffffffU)
-        {
-            p->lab6_stride++;
         }
     }
     return best;
@@ -432,7 +430,8 @@ static void cfs_proc_tick(struct run_queue *rq, struct proc_struct *proc)
     (void)rq;
     uint32_t weight = cfs_weight(proc);
     uint32_t delta = CFS_WEIGHT_SCALE / weight;
-    proc->lab6_stride += delta; /* smaller weight rises faster */
+    /* Clamp integer rounding at one tick of virtual progress. */
+    proc->lab6_stride += (delta == 0) ? 1U : delta;
     if (proc->time_slice > 0)
     {
         proc->time_slice--;
